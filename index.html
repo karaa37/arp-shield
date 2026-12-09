@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ARP-Shield Control Panel</title>
+<meta name="claude:search" content="ARP-Shield live control panel: a real-time network-security dashboard that detects ARP spoofing attacks by watching IP-to-MAC address bindings and reply-rate surges. Shows a binding table and a scrolling alert log, flips a status banner between MONITORING and ALERT. Looks like a dark, terminal-inspired security operations console. Also known as an ARP spoof detector, intrusion detection dashboard, or network security monitor demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --navy:#1F4E79; --navy-dark:#163a59; --accent:#2E74B5; --bg:#0b1220; --panel:#121a2b;
+    --panel2:#0f1627; --border:#223049; --text:#e7edf5; --muted:#8ea0bb;
+    --green:#16a34a; --red:#dc2626; --yellow:#eab308;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ============================================================
+   ARP-Shield detection engine — a faithful port of Engine from
+   arp_shield_cli.py (binding-consistency + sliding-window surge
+   checks). Same logic, same thresholds, now running client-side
+   so this page can be published as a standalone public artifact.
+   ============================================================ */
+class Engine {
+  constructor(window_=10.0, surgeThreshold=12, cooldown=10.0){
+    this.window = window_; this.thr = surgeThreshold; this.cool = cooldown;
+    this.bindings = {};             // ip -> {mac, status, suspect, last}
+    this.recent = {};                // mac -> [timestamps]
+    this.lastAlert = {};
+    this.alerts = []; this.pkts = 0; this.replies = 0;
+  }
+  _alert(t, kind, msg){
+    const key = kind + "|" + msg.split(" ")[0];
+    if (t - (this.lastAlert[key] ?? -1e9) < this.cool) return;
+    this.lastAlert[key] = t;
+    this.alerts.push({t, kind, msg});
+  }
+  handle(t, ip, mac, op){
+    this.pkts += 1;
+    if (op !== 2) return;   // only ARP replies are checked
+    this.replies += 1;
+    const b = this.bindings[ip];
+    if (!b){
+      this.bindings[ip] = {mac, status: "SAFE", suspect: "", last: t};
+    } else if (b.mac !== mac){
+      b.status = "MISMATCH"; b.suspect = mac; b.last = t;
+      this._alert(t, "MISMATCH", `${ip} was ${b.mac} now ${mac}`);
+    } else {
+      b.last = t;
+    }
+    if (!this.recent[mac]) this.recent[mac] = [];
+    const dq = this.recent[mac];
+    dq.push(t);
+    while (dq.length && t - dq[0] > this.window) dq.shift();
+    if (dq.length >= this.thr){
+      this._alert(t, "SURGE", `${mac} sent ${dq.length} ARP replies in ${this.window.toFixed(0)}s`);
+    }
+  }
+}
+
+// ---- Same simulated attack script as arp_shield_cli.py --demo -----------
+const HOSTS = {"172.20.10.1":"aa:bb:cc:11:22:33","172.20.10.15":"ee:ff:11:22:33:44",
+               "172.20.10.20":"02:42:ac:14:0a:14","172.20.10.22":"02:42:ac:14:0a:16"};
+const ATTACKER = "ff:11:22:33:44:55";
+
+function seededRandom(seed){
+  let s = seed >>> 0;
+  return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+function demoEvents(){
+  const rnd = seededRandom(7);
+  const ips = Object.keys(HOSTS);
+  let ev = []; let t = 0.5;
+  while (t < 120){
+    const ip = ips[Math.floor(rnd() * ips.length)];
+    ev.push([t, ip, HOSTS[ip], 2]); ev.push([t + 0.1, ip, HOSTS[ip], 1]);
+    t += 1.0 + rnd() * 1.5;
+  }
+  ev.push([22.0, "172.20.10.1", ATTACKER, 2]);
+  for (let i = 0; i < 20; i++){
+    ev.push([30 + i * 0.4, i % 2 === 0 ? "172.20.10.1" : "172.20.10.15", ATTACKER, 2]);
+  }
+  ev.sort((a,b) => a[0]-b[0]);
+  return ev;
+}
+
+// ---- State ---------------------------------------------------------------
+let engine = new Engine();
+let events = demoEvents();
+let duration = events[events.length-1][0] + 15;
+let loopStart = performance.now() / 1000;
+let idx = 0;
+let mode = "DEMO (simulated)";
+let iface = "eth0";
+
+function fmtTime(s){ s = Math.max(0, Math.floor(s)); const m = Math.floor(s/60), r = s%60; return String(m).padStart(2,"0")+":"+String(r).padStart(2,"0"); }
+
+function tick(){
+  const now = (performance.now()/1000 - loopStart) * 2.0; // 2x speed, same as CLI default
+  if (now > duration){
+    engine = new Engine(); idx = 0; loopStart = performance.now()/1000;
+  } else {
+    while (idx < events.length && events[idx][0] <= now){
+      const [t, ip, mac, op] = events[idx]; engine.handle(t, ip, mac, op); idx++;
+    }
+  }
+  render(now);
+}
+
+function render(now){
+  const e = engine;
+  const bindings = Object.entries(e.bindings).map(([ip, b]) => ({ip, ...b, age: Math.max(0, now - b.last)}))
+    .sort((a,b) => { const pa = a.ip.split(".").map(Number), pb = b.ip.split(".").map(Number);
+      for (let i=0;i<4;i++){ if (pa[i]!==pb[i]) return pa[i]-pb[i]; } return 0; });
+  const alerts = e.alerts.slice(-50).slice().reverse();
+  const bad = bindings.filter(b => b.status !== "SAFE").length;
+  const recentAlert = e.alerts.length && (now - e.alerts[e.alerts.length-1].t < 15);
+  const status = (bad || recentAlert) ? "ALERT" : "MONITORING";
+
+  document.getElementById("statusPill").textContent = status === "ALERT" ? "⚠ ALERT" : "● MONITORING";
+  document.getElementById("statusPill").className = "status-pill " + (status === "ALERT" ? "alert" : "monitoring");
+  document.getElementById("modeLabel").textContent = `mode: ${mode} · iface: ${iface}`;
+  document.getElementById("kUptime").textContent = fmtTime(now);
+  document.getElementById("kPkts").textContent = e.pkts;
+  document.getElementById("kReplies").textContent = e.replies;
+  document.getElementById("kTracked").textContent = Object.keys(e.bindings).length;
+  document.getElementById("kAlerts").textContent = e.alerts.length;
+
+  const body = document.getElementById("bindingsBody");
+  body.innerHTML = bindings.length ? bindings.map(b => `<tr>
+      <td>${b.ip}</td><td>${b.mac}</td>
+      <td><span class="badge ${b.status==='SAFE'?'safe':'mismatch'}">${b.status}</span></td>
+      <td>${b.suspect || "–"}</td><td>${b.age.toFixed(1)}s ago</td></tr>`).join("")
+    : '<tr><td colspan="5" class="empty">Waiting for traffic…</td></tr>';
+
+  const log = document.getElementById("alertLog");
+  log.innerHTML = alerts.length ? alerts.map(a => `<div class="alert-row">
+      <span class="tag ${a.kind}">${a.kind}</span>
+      <span class="ts">${fmtTime(a.t)}</span>
+      <span>${a.msg}</span></div>`).join("")
+    : '<div class="empty">No alerts yet.</div>';
+}
+
+function buildUI(){
+  document.getElementById("app").innerHTML = `
+  <style>
+    header{background:linear-gradient(90deg,var(--navy),var(--navy-dark));padding:18px 28px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:12px}
+    header h1{font-size:20px;margin:0;letter-spacing:.3px}
+    header .sub{color:#bcd4ec;font-size:12.5px;margin-top:2px}
+    .status-pill{padding:8px 18px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.5px;white-space:nowrap}
+    .status-pill.monitoring{background:rgba(22,163,74,.18);color:#4ade80;border:1px solid rgba(74,222,128,.4)}
+    .status-pill.alert{background:rgba(220,38,38,.18);color:#f87171;border:1px solid rgba(248,113,113,.5);animation:pulse 1.2s infinite}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(248,113,113,.5)}70%{box-shadow:0 0 0 8px rgba(248,113,113,0)}100%{box-shadow:0 0 0 0 rgba(248,113,113,0)}}
+    main{padding:22px 28px;max-width:1280px;margin:0 auto}
+    .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
+    .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+    .kpi .v{font-size:24px;font-weight:700}
+    .kpi .l{font-size:12px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
+    .grid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+    @media (max-width:860px){ .grid{grid-template-columns:1fr} .kpis{grid-template-columns:repeat(2,1fr)} }
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+    .card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--border);color:#cfe0f3;text-transform:uppercase;letter-spacing:.5px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;padding:8px 16px;border-bottom:1px solid var(--border)}
+    td{padding:9px 16px;border-bottom:1px solid var(--panel2)}
+    tr:last-child td{border-bottom:none}
+    .badge{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .badge.safe{background:rgba(22,163,74,.18);color:#4ade80}
+    .badge.mismatch{background:rgba(220,38,38,.2);color:#f87171}
+    .alert-row{padding:10px 16px;border-bottom:1px solid var(--panel2);font-size:13px;display:flex;gap:10px}
+    .tag{font-weight:700;font-size:11px;padding:2px 8px;border-radius:5px;white-space:nowrap;height:fit-content}
+    .tag.MISMATCH{background:rgba(220,38,38,.2);color:#f87171}
+    .tag.SURGE{background:rgba(234,179,8,.2);color:#facc15}
+    .ts{color:var(--muted);font-size:11.5px;white-space:nowrap}
+    .empty{color:var(--muted);padding:20px;text-align:center;font-size:13px}
+    footer{text-align:center;color:var(--muted);font-size:11.5px;padding:18px}
+    .banner{background:rgba(46,116,181,.12);border:1px solid rgba(46,116,181,.4);color:#bcd4ec;padding:8px 16px;border-radius:8px;margin-bottom:16px;font-size:12.5px}
+  </style>
+  <header>
+    <div>
+      <h1>🛡️ ARP-SHIELD Control Panel</h1>
+      <div class="sub">Real-time binding-consistency + reply-surge monitoring — <span id="modeLabel">loading…</span></div>
+    </div>
+    <span class="status-pill monitoring" id="statusPill">—</span>
+  </header>
+  <main>
+    <div class="banner">This public demo replays a fixed, simulated attack script using the exact detection algorithm from the project's Python engine (binding-consistency + sliding-window surge checks). The project's live-capture version runs the same logic against real network traffic from a Python/Flask backend.</div>
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kUptime">00:00</div><div class="l">Uptime</div></div>
+      <div class="kpi"><div class="v" id="kPkts">0</div><div class="l">Packets</div></div>
+      <div class="kpi"><div class="v" id="kReplies">0</div><div class="l">ARP Replies</div></div>
+      <div class="kpi"><div class="v" id="kTracked">0</div><div class="l">Tracked IPs</div></div>
+      <div class="kpi"><div class="v" id="kAlerts">0</div><div class="l">Alerts</div></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h2>IP–MAC Binding Table</h2>
+        <table>
+          <thead><tr><th>IP Address</th><th>Trusted MAC</th><th>Status</th><th>Suspect MAC</th><th>Last Seen</th></tr></thead>
+          <tbody id="bindingsBody"><tr><td colspan="5" class="empty">Waiting for traffic…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Alert Log</h2>
+        <div id="alertLog"><div class="empty">No alerts yet.</div></div>
+      </div>
+    </div>
+    <footer>ARP-Shield / HRC-Net — University of Ha'il graduation project. Detection logic: IP-MAC binding consistency + ARP reply-rate sliding-window surge check.</footer>
+  </main>`;
+}
+
+buildUI();
+tick();
+setInterval(tick, 300);
+</script>
+</body>
+</html>
