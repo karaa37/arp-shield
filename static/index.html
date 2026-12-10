@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ARP-Shield Control Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%232E74B5' d='M12 2 3 6v6c0 5 4 9 9 10 5-1 9-5 9-10V6z'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --navy:#1F4E79; --navy-dark:#163a59; --accent:#2E74B5; --bg:#0b1220; --panel:#121a2b;
+    --panel2:#0f1627; --border:#223049; --text:#e7edf5; --muted:#8ea0bb;
+    --green:#16a34a; --red:#dc2626; --yellow:#eab308;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  header{background:linear-gradient(90deg,var(--navy),var(--navy-dark));padding:18px 28px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+  header h1{font-size:20px;margin:0;letter-spacing:.3px}
+  header .sub{color:#bcd4ec;font-size:12.5px;margin-top:2px}
+  .status-pill{padding:8px 18px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.5px}
+  .status-pill.monitoring{background:rgba(22,163,74,.18);color:#4ade80;border:1px solid rgba(74,222,128,.4)}
+  .status-pill.alert{background:rgba(220,38,38,.18);color:#f87171;border:1px solid rgba(248,113,113,.5);animation:pulse 1.2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(248,113,113,.5)}70%{box-shadow:0 0 0 8px rgba(248,113,113,0)}100%{box-shadow:0 0 0 0 rgba(248,113,113,0)}}
+  main{padding:22px 28px;max-width:1280px;margin:0 auto}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;position:relative;overflow:hidden;
+       box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s ease,box-shadow .15s ease}
+  .kpi:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+  .kpi .v{font-size:24px;font-weight:700;position:relative;z-index:1}
+  .kpi .l{font-size:12px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.4px;position:relative;z-index:1}
+  .kpi canvas{position:absolute;right:0;bottom:0;width:100%;height:28px;opacity:.9}
+  .grid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} .kpis{grid-template-columns:repeat(2,1fr)} header{padding:16px 18px} main{padding:16px 18px} .controls{width:100%;justify-content:space-between;flex-wrap:wrap} }
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;
+        box-shadow:0 1px 3px rgba(0,0,0,.3);transition:box-shadow .15s ease}
+  .card:hover{box-shadow:0 6px 20px rgba(0,0,0,.35)}
+  .card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--border);color:#cfe0f3;text-transform:uppercase;letter-spacing:.5px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;padding:8px 16px;border-bottom:1px solid var(--border)}
+  td{padding:9px 16px;border-bottom:1px solid var(--panel2)}
+  tr:last-child td{border-bottom:none}
+  .badge{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .badge.safe{background:rgba(22,163,74,.18);color:#4ade80}
+  .badge.mismatch{background:rgba(220,38,38,.2);color:#f87171}
+  .alert-row{padding:10px 16px;border-bottom:1px solid var(--panel2);font-size:13px;display:flex;gap:10px}
+  .alert-row.new{animation:slideIn .4s ease}
+  @keyframes slideIn{from{opacity:0;transform:translateY(-6px);background:rgba(248,113,113,.1)}to{opacity:1;transform:translateY(0)}}
+  header{flex-wrap:wrap;gap:12px}
+  .alert-row .tag{font-weight:700;font-size:11px;padding:2px 8px;border-radius:5px;white-space:nowrap;height:fit-content}
+  .tag.MISMATCH{background:rgba(220,38,38,.2);color:#f87171}
+  .tag.SURGE{background:rgba(234,179,8,.2);color:#facc15}
+  .ts{color:var(--muted);font-size:11.5px;white-space:nowrap}
+  .controls{display:flex;gap:10px;align-items:center}
+  select,button,input{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:7px 12px;font-size:13px}
+  button{cursor:pointer;background:var(--accent);border:none;font-weight:600}
+  button:hover{filter:brightness(1.1)}
+  .empty{color:var(--muted);padding:20px;text-align:center;font-size:13px}
+  footer{text-align:center;color:var(--muted);font-size:11.5px;padding:18px;}
+  .err{background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.4);color:#facc15;padding:8px 16px;border-radius:8px;margin-bottom:16px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🛡️ ARP-SHIELD Control Panel</h1>
+    <div class="sub">Real-time binding-consistency + reply-surge monitoring — <span id="modeLabel">loading…</span></div>
+  </div>
+  <div class="controls">
+    <select id="ifaceInput"><option value="eth0">eth0</option><option value="enp0s3">enp0s3</option><option value="wlan0">wlan0</option></select>
+    <button onclick="setMode('live')">Start Live Capture</button>
+    <button onclick="setMode('demo')">Demo Mode</button>
+    <span class="status-pill monitoring" id="statusPill">—</span>
+    <a href="/logout" style="color:var(--muted);font-size:13px;text-decoration:none;border:1px solid var(--border);padding:7px 12px;border-radius:7px">Logout</a>
+  </div>
+</header>
+<main>
+  <div id="errBox"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="kUptime">00:00</div><div class="l">Uptime</div></div>
+    <div class="kpi"><div class="v" id="kPkts">0</div><div class="l">Packets</div></div>
+    <div class="kpi"><div class="v" id="kReplies">0</div><div class="l">ARP Replies</div></div>
+    <div class="kpi"><div class="v" id="kTracked">0</div><div class="l">Tracked IPs</div></div>
+    <div class="kpi"><div class="v" id="kAlerts">0</div><div class="l">Alerts</div><canvas id="alertSpark" width="220" height="56"></canvas></div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>IP–MAC Binding Table</h2>
+      <table>
+        <thead><tr><th>IP Address</th><th>Trusted MAC</th><th>Status</th><th>Suspect MAC</th><th>Last Seen</th></tr></thead>
+        <tbody id="bindingsBody"><tr><td colspan="5" class="empty">Waiting for traffic…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Alert Log</h2>
+      <div id="alertLog"><div class="empty">No alerts yet.</div></div>
+    </div>
+  </div>
+  <footer>ARP-Shield / HRC-Net — detection logic from arp_shield_cli.py, Chapter 13 of the graduation report. This panel is the web front end described in Chapter 12 (Architectural Design).</footer>
+</main>
+<script>
+async function setMode(mode){
+  const iface = document.getElementById('ifaceInput').value;
+  await fetch('/api/mode', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode, iface})});
+}
+function fmtTime(s){ const m=Math.floor(s/60), r=s%60; return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0'); }
+let alertHistory = [];
+let prevAlertCount = 0;
+function drawSparkline(){
+  const canvas = document.getElementById('alertSpark');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (alertHistory.length < 2) return;
+  const maxCount = Math.max(1, alertHistory[alertHistory.length - 1].count);
+  const minT = alertHistory[0].t, maxT = Math.max(alertHistory[alertHistory.length - 1].t, minT + 1);
+  const x = (t) => ((t - minT) / (maxT - minT)) * w;
+  const y = (c) => h - (c / maxCount) * (h - 4) - 2;
+  ctx.beginPath(); ctx.moveTo(x(alertHistory[0].t), y(alertHistory[0].count));
+  alertHistory.forEach(p => ctx.lineTo(x(p.t), y(p.count)));
+  ctx.lineTo(x(alertHistory[alertHistory.length-1].t), h); ctx.lineTo(x(alertHistory[0].t), h);
+  ctx.closePath(); ctx.fillStyle = 'rgba(248,113,113,.18)'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x(alertHistory[0].t), y(alertHistory[0].count));
+  alertHistory.forEach(p => ctx.lineTo(x(p.t), y(p.count)));
+  ctx.strokeStyle = '#f87171'; ctx.lineWidth = 1.5; ctx.stroke();
+}
+async function tick(){
+  try{
+    const res = await fetch('/api/state'); const d = await res.json();
+    const pill = document.getElementById('statusPill');
+    pill.textContent = d.status === 'ALERT' ? '⚠ ALERT' : '● MONITORING';
+    pill.className = 'status-pill ' + (d.status === 'ALERT' ? 'alert' : 'monitoring');
+    document.getElementById('modeLabel').textContent = `mode: ${d.mode} · iface: ${d.iface}`;
+    document.getElementById('kUptime').textContent = fmtTime(d.uptime);
+    document.getElementById('kPkts').textContent = d.pkts;
+    document.getElementById('kReplies').textContent = d.replies;
+    document.getElementById('kTracked').textContent = d.tracked;
+    document.getElementById('kAlerts').textContent = d.alert_count;
+
+    const errBox = document.getElementById('errBox');
+    errBox.innerHTML = d.live_error ? `<div class="err">⚠ ${d.live_error}</div>` : '';
+
+    const body = document.getElementById('bindingsBody');
+    if(!d.bindings.length){ body.innerHTML = '<tr><td colspan="5" class="empty">Waiting for traffic…</td></tr>'; }
+    else{
+      body.innerHTML = d.bindings.map(b => `<tr>
+        <td>${b.ip}</td><td>${b.mac}</td>
+        <td><span class="badge ${b.status==='SAFE'?'safe':'mismatch'}">${b.status}</span></td>
+        <td>${b.suspect || '–'}</td><td>${b.age}s ago</td></tr>`).join('');
+    }
+    const log = document.getElementById('alertLog');
+    if(!d.alerts.length){ log.innerHTML = '<div class="empty">No alerts yet.</div>'; }
+    else{
+      log.innerHTML = d.alerts.map((a, i) => `<div class="alert-row${i === 0 && d.alert_count > prevAlertCount ? ' new' : ''}">
+        <span class="tag ${a.kind}">${a.kind}</span>
+        <span class="ts">${fmtTime(Math.floor(a.t))}</span>
+        <span>${a.msg}</span></div>`).join('');
+    }
+    prevAlertCount = d.alert_count;
+    const lastH = alertHistory[alertHistory.length - 1];
+    if (!lastH || d.uptime - lastH.t > 1.0) alertHistory.push({t: d.uptime, count: d.alert_count});
+    if (alertHistory.length > 400) alertHistory.shift();
+    drawSparkline();
+  }catch(e){ console.error(e); }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
