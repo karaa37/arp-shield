@@ -1,0 +1,5 @@
+Model,Train time (s),"Inference (ms per 1,000 flows)"
+No-ML baseline,0.67,0.03
+Random Forest,1.80,8.45
+Gradient Boosting,1.16,4.32
+MLP (neural net),8.89,1.88

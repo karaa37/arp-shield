@@ -1,0 +1,120 @@
+{
+  "raw_rows": 75450,
+  "raw_normal": 40073,
+  "raw_arp": 35377,
+  "dup_rows_removed": 38461,
+  "conflicting_rows_removed": 758,
+  "dedup_rows": 36231,
+  "dedup_normal": 26424,
+  "dedup_arp": 9807,
+  "n_features": 63,
+  "feature_names": [
+    "Protocol",
+    "Flow_Duration",
+    "Tot_Fwd_Pkts",
+    "Tot_Bwd_Pkts",
+    "TotLen_Fwd_Pkts",
+    "TotLen_Bwd_Pkts",
+    "Fwd_Pkt_Len_Max",
+    "Fwd_Pkt_Len_Min",
+    "Fwd_Pkt_Len_Mean",
+    "Fwd_Pkt_Len_Std",
+    "Bwd_Pkt_Len_Max",
+    "Bwd_Pkt_Len_Min",
+    "Bwd_Pkt_Len_Mean",
+    "Bwd_Pkt_Len_Std",
+    "Flow_Byts/s",
+    "Flow_Pkts/s",
+    "Flow_IAT_Mean",
+    "Flow_IAT_Std",
+    "Flow_IAT_Max",
+    "Flow_IAT_Min",
+    "Fwd_IAT_Tot",
+    "Fwd_IAT_Mean",
+    "Fwd_IAT_Std",
+    "Fwd_IAT_Max",
+    "Fwd_IAT_Min",
+    "Bwd_IAT_Tot",
+    "Bwd_IAT_Mean",
+    "Bwd_IAT_Std",
+    "Bwd_IAT_Max",
+    "Bwd_IAT_Min",
+    "Bwd_PSH_Flags",
+    "Bwd_URG_Flags",
+    "Fwd_Header_Len",
+    "Bwd_Header_Len",
+    "Fwd_Pkts/s",
+    "Bwd_Pkts/s",
+    "Pkt_Len_Min",
+    "Pkt_Len_Max",
+    "Pkt_Len_Mean",
+    "Pkt_Len_Std",
+    "Pkt_Len_Var",
+    "FIN_Flag_Cnt",
+    "SYN_Flag_Cnt",
+    "RST_Flag_Cnt",
+    "PSH_Flag_Cnt",
+    "ACK_Flag_Cnt",
+    "URG_Flag_Cnt",
+    "CWE_Flag_Count",
+    "ECE_Flag_Cnt",
+    "Down/Up_Ratio",
+    "Pkt_Size_Avg",
+    "Fwd_Seg_Size_Avg",
+    "Bwd_Seg_Size_Avg",
+    "Subflow_Fwd_Pkts",
+    "Subflow_Fwd_Byts",
+    "Subflow_Bwd_Pkts",
+    "Subflow_Bwd_Byts",
+    "Init_Bwd_Win_Byts",
+    "Fwd_Act_Data_Pkts",
+    "Idle_Mean",
+    "Idle_Std",
+    "Idle_Max",
+    "Idle_Min"
+  ],
+  "src_ip_groups_dedup": 79,
+  "time_window_normal": [
+    "2019-05-20 04:56:14",
+    "2019-05-20 05:01:15"
+  ],
+  "time_window_arp": [
+    "2019-05-31 03:15:37",
+    "2019-06-03 04:07:25"
+  ],
+  "top_src_ip_normal": {
+    "192.168.0.13": 0.786,
+    "192.168.0.16": 0.108,
+    "192.168.0.24": 0.049
+  },
+  "top_src_ip_arp": {
+    "192.168.0.24": 0.436,
+    "192.168.0.16": 0.368,
+    "192.168.0.15": 0.16
+  },
+  "best_ml_model_B": "Gradient Boosting",
+  "n_repeats": 5,
+  "scenarioA_test_rows_seen_in_train_pct_mean": 57.52153744201459,
+  "scenarioC_per_fold_f1_min_max": {
+    "Gradient Boosting": [
+      0.29476405946994183,
+      0.9103487490523123
+    ],
+    "MLP (neural net)": [
+      0.4067524115755627,
+      0.8948035487959443
+    ],
+    "Random Forest": [
+      0.3254237288135593,
+      0.9315726290516206
+    ],
+    "Src_IP lookup (shortcut check)": [
+      0.0,
+      0.0294543457640657
+    ],
+    "Statistical threshold (no ML)": [
+      0.33183352080989875,
+      0.9785459914878832
+    ]
+  }
+}
